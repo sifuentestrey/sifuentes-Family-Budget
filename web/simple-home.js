@@ -121,11 +121,15 @@ function render(host, data) {
     : '—';
 
   host.innerHTML = `
-    <div class="sh-hero">
-      <div class="sh-label">Checking now</div>
+    <a href="../week/index.html" style="display:flex;align-items:center;justify-content:space-between;padding:18px;background:#07594e;color:white;gap:12px;border-radius:18px;text-decoration:none;margin-bottom:12px">
+      <span><b style="display:block;font-size:21px">Our week</b><span style="display:block;font-size:14px;margin-top:4px">Spending, bill checks and goals</span></span>
+      <b style="padding:8px 12px;border-radius:22px;background:#d3fbb7;color:#0d463a;font-size:14px">Open</b>
+    </a>
+    <details class="sh-hero" style="padding:14px 17px">
+      <summary style="font-weight:700;font-size:15px;cursor:pointer">Checking &amp; savings</summary>
       <div class="sh-balance">${money(plan.facts.checking.available)}</div>
       <div class="sh-foot">${plan.diagnostics.checkingBalanceIsAvailable ? 'Available balance from connected checking' : 'Current balance; provider did not report an available balance'}${plan.facts.savings.accountCount ? ` · ${money(plan.facts.savings.available)} savings` : ''}</div>
-    </div>
+    </details>
 
     ${notice ? notice.route
       ? `<button class="sh-attention" type="button" data-home-route="${notice.route}"><b>${esc(notice.title)}</b>${esc(notice.body)}</button>`
@@ -193,3 +197,42 @@ window.addEventListener('family-budget:data-changed', () => {
   document.querySelector('main [data-simple-home]')?.remove();
   schedule();
 });
+
+// A single, fixed destination after login. The sign-in and invite forms stay
+// in the existing Connect screen. Opening either route never creates an invite.
+const weeklyIntent = new URLSearchParams(location.search).get('weekly');
+if (['return', 'invite'].includes(weeklyIntent)) {
+  const goToConnect = async () => {
+    const { getSession, onAuthChange } = await import('./connect.js');
+    const clean = () => history.replaceState(null, '', location.pathname);
+    const enter = () => {
+      clean();
+      location.replace('../week/index.html');
+    };
+    const member = await getSession();
+    if (weeklyIntent === 'return' && member) { enter(); return; }
+    const reveal = () => {
+      const invite = document.getElementById('invite-form');
+      if (invite && weeklyIntent === 'invite') {
+        clean();
+        invite.scrollIntoView({ block: 'center' });
+        watcher.disconnect();
+      }
+    };
+    const watcher = new MutationObserver(reveal);
+    if (weeklyIntent === 'invite') {
+      watcher.observe(document.getElementById('app'), { subtree: true, childList: true });
+    }
+    if (!member) {
+      onAuthChange(session => {
+        if (!session) return;
+        if (weeklyIntent === 'return') enter();
+        else setTimeout(() => window.__familyBudgetRoute?.('connect'), 150);
+      });
+    }
+    window.__familyBudgetRoute?.('connect');
+    reveal();
+  };
+  goToConnect().catch(() => { /* The regular sign-in screen remains available. */ });
+}
+

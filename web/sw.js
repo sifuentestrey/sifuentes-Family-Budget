@@ -15,7 +15,7 @@
  *                current is exactly the failure this app exists to prevent.
  */
 
-const CACHE_VERSION = 'v66';
+const CACHE_VERSION = 'v67';
 const SHELL_CACHE = `budget-shell-${CACHE_VERSION}`;
 const DATA_CACHE = `budget-data-${CACHE_VERSION}`;
 
@@ -50,6 +50,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // The weekly view fetches its own shell and uses the signed-in session.
+  if (url.pathname.startsWith(new URL('../week/', self.registration.scope).pathname)) return;
   const isDocument = request.mode === 'navigate' || url.pathname.endsWith('/index.html');
   if (isDocument) { event.respondWith(shellDocument(request)); return; }
   const isData = url.pathname.includes('/fixtures/') || url.pathname.endsWith('.json');
@@ -109,3 +111,4 @@ self.addEventListener('notificationclick', (event) => {
     return self.clients.openWindow(target);
   }));
 });
+
