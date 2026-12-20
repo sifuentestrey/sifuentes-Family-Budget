@@ -49,7 +49,7 @@ export default function Dashboard(){
    }catch(e){setOld(true);error(e instanceof Error?e.message:'Check the connection before retrying.');return false}
    finally{locking.current=false;setSaving(false)}
  }
- if(!plan||!week||!day)return <main className="loading"><img src="./mark.svg" alt="" width={48}/><h1>Our week</h1>{err?<><p>{err}</p><button className="primary" onClick={()=>read()}>Retry</button><a className="planlink" href="../web/index.html">Family Budget</a></>:<p>Opening your plan…</p>}</main>
+ if(!plan||!week||!day)return <main className="loading"><img src="./mark.svg" alt="" width={48}/><h1>Our week</h1>{err?<><p>{err}</p><button className="primary" onClick={()=>read()}>Retry</button><a className="planlink" href="../index.html">Family Budget</a></>:<p>Opening your plan…</p>}</main>
  const p=plan,names=categories(p),s=stats(p,week), all=expand(p.bills,day).sort(sortBills), openBills=all.filter(active), actions=openBills.filter(b=>b.priority), attention=actions.length?actions:openBills.filter(b=>b.when&&b.when<=add(day,7))
  const shown=all.filter(b=>filter==='All'||(filter==='Open'?active(b):filter==='Sent'?b.stage==='sent':!active(b)))
  const entries=s.rows.filter(i=>(cat<0||cat===i.cat)&&(filter==='All'||filter===i.state))
@@ -177,7 +177,7 @@ export default function Dashboard(){
    <div className="panel">{entries.length?entries.map(listEntry):empty('No entries here for this week.')}</div>
    <p className="desc">Tap an entry to sort it. Bank entries update with the feed. Mark manual payments as posted when they clear.</p>
  </>}
- <footer><ShieldCheck size={15}/> <a className="planlink" href="../web/index.html">Family Budget</a> · {saved?'Saved '+new Date(saved).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}):'Ready to use'}</footer>
+ <footer><ShieldCheck size={15}/> <a className="planlink" href="../index.html">Family Budget</a> · {saved?'Saved '+new Date(saved).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}):'Ready to use'}</footer>
  </main></div>
  {note&&!modal&&<div className="toast" role="status"><CircleCheck size={18}/>{note}</div>}
 
@@ -186,8 +186,8 @@ export default function Dashboard(){
  <p>Posted spending is purchases minus refunds. Pending charges are separate until you mark them posted. The bars show purchases by day. Excluded transfers, deposits and bill payments stay out.</p>
  <p>Weeks run Friday through Thursday, Central time. Totals describe what’s been entered. An empty week doesn’t mean the bank had no activity.</p>
  <p>Only enter cash or unlinked spending. To sort a bank purchase, tap it in Activity. Deposits, transfers and fixed bills are filtered. Bill status and debt balances need your confirmation. No button moves money.</p>
- <a className="secondary full" href="../web/index.html">Open Family Budget</a></div>}
- {modal.kind==='share'&&<div className="detail"><p>Review the text before sharing. It leaves out your bank balances, card details and individual purchases. Share summary sends text. For access on both phones, manage household invites.</p><a className="secondary full" href="../web/index.html?weekly=invite">Manage household invites</a><pre>{shareText}</pre>
+ <a className="secondary full" href="../index.html">Open Family Budget</a></div>}
+ {modal.kind==='share'&&<div className="detail"><p>Review the text before sharing. It leaves out your bank balances, card details and individual purchases. Share summary sends text. For access on both phones, manage household invites.</p><a className="secondary full" href="../index.html?weekly=invite">Manage household invites</a><pre>{shareText}</pre>
  <button className="primary full" onClick={async()=>{try{if(navigator.share){await navigator.share({text:shareText});open(null)}else{await navigator.clipboard.writeText(shareText);notify('Summary copied');open(null)}}catch(e){if((e as Error).name!=='AbortError')error('Select the text above to copy it manually.')}}}><Share2 size={17}/>Share summary</button>
  <button className="text full" onClick={async()=>{try{await navigator.clipboard.writeText(shareText);notify('Summary copied');open(null)}catch{error('Select the text above to copy it manually.')}}}><Copy size={16}/>Copy text</button>{err&&<p>{err}</p>}</div>}
  {modal.kind==='day'&&<div>{s.rows.filter(x=>x.date===modal.day).map(listEntry)}{!s.rows.some(x=>x.date===modal.day)&&empty('Nothing recorded for this day.')}<button className="primary full" onClick={()=>open({kind:'item',day:modal.day})}>Add expense</button></div>}

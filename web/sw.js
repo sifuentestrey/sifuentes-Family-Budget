@@ -51,7 +51,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   // The weekly view fetches its own shell and uses the signed-in session.
-  if (url.pathname.startsWith(new URL('../week/', self.registration.scope).pathname)) return;
+  if (url.pathname.startsWith(new URL('./week/', self.registration.scope).pathname)) return;
   const isDocument = request.mode === 'navigate' || url.pathname.endsWith('/index.html');
   if (isDocument) { event.respondWith(shellDocument(request)); return; }
   const isData = url.pathname.includes('/fixtures/') || url.pathname.endsWith('.json');

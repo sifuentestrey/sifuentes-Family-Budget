@@ -3,18 +3,18 @@ import {feed,forStorage,type Settings,type Purchase} from './ledger'
 // Reuse the existing sign-in on this host. No account key, user identifier,
 // balance, provider token or personal transaction is part of this module.
 // @ts-ignore -- module provided by the hosting project
-import {supabase as db} from '../web/supabase-client.js'
+import {supabase as db} from '../supabase-client.js'
 let context:{user:string,id:string,cfg:Settings,bank:Item[],revision:number}|null=null
 let previous=''
 db.auth.onAuthStateChange((event:string,session:{user:{id:string}}|null)=>{
  const next=session?.user?.id??''
- if(event==='SIGNED_OUT'||(previous&&next!==previous))location.replace('../web/index.html?weekly=return')
+ if(event==='SIGNED_OUT'||(previous&&next!==previous))location.replace('../index.html?weekly=return')
  previous=next
 })
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
 export async function getPlan(){
  const {data:{session}}=await db.auth.getSession()
- if(!session){location.replace('../web/index.html?weekly=return');throw new Error('Sign in first.')}
+ if(!session){location.replace('../index.html?weekly=return');throw new Error('Sign in first.')}
  const user=session.user.id
  const {data:members,error}=await db.from('household_members').select('household_id').eq('user_id',user).limit(2)
  if(error||members?.length!==1)throw new Error('Open Family Budget and check household membership.')

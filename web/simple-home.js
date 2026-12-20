@@ -121,12 +121,12 @@ function render(host, data) {
     : '—';
 
   host.innerHTML = `
-    <a href="../week/index.html" style="display:flex;align-items:center;justify-content:space-between;padding:18px;background:#07594e;color:white;gap:12px;border-radius:18px;text-decoration:none;margin-bottom:12px">
+    <a href="./week/index.html" style="display:flex;align-items:center;justify-content:space-between;padding:18px;background:#07594e;color:white;gap:12px;border-radius:18px;text-decoration:none;margin-bottom:12px">
       <span><b style="display:block;font-size:21px">Our week</b><span style="display:block;font-size:14px;margin-top:4px">Spending, bill checks and goals</span></span>
       <b style="padding:8px 12px;border-radius:22px;background:#d3fbb7;color:#0d463a;font-size:14px">Open</b>
     </a>
     <details class="sh-hero" style="padding:14px 17px">
-      <summary style="font-weight:700;font-size:15px;cursor:pointer">Checking &amp; savings</summary>
+      <summary style="font-weight:700;font-size:15px;cursor:pointer">Checking now &amp; savings</summary>
       <div class="sh-balance">${money(plan.facts.checking.available)}</div>
       <div class="sh-foot">${plan.diagnostics.checkingBalanceIsAvailable ? 'Available balance from connected checking' : 'Current balance; provider did not report an available balance'}${plan.facts.savings.accountCount ? ` · ${money(plan.facts.savings.available)} savings` : ''}</div>
     </details>
@@ -207,7 +207,7 @@ if (['return', 'invite'].includes(weeklyIntent)) {
     const clean = () => history.replaceState(null, '', location.pathname);
     const enter = () => {
       clean();
-      location.replace('../week/index.html');
+      location.replace('./week/index.html');
     };
     const member = await getSession();
     if (weeklyIntent === 'return' && member) { enter(); return; }
