@@ -1,13 +1,15 @@
 "use client"
 import React,{useState,useEffect,useRef} from 'react'
-import { CalendarDays, Wallet, CircleCheck, CircleHelp, Plus, Minus, Utensils, ShoppingCart, Car, Baby, Package, Landmark, ChevronLeft, ChevronRight, Check, Share2, Copy, X, ReceiptText, UserRound, PiggyBank, CreditCard, ListFilter, RefreshCw, AlertCircle, Info, Clock3, Pencil, Banknote, BadgeCheck, ListChecks, ShieldCheck, Eye, EyeOff, Sparkles, CircleDollarSign } from 'lucide-react'
+import { MonitorPlay, HeartPulse, ShoppingBag, CalendarDays, Wallet, CircleCheck, CircleHelp, Plus, Minus, Utensils, ShoppingCart, Car, Baby, Package, Landmark, ChevronLeft, ChevronRight, Check, Share2, Copy, X, ReceiptText, UserRound, PiggyBank, CreditCard, ListFilter, RefreshCw, AlertCircle, Info, Clock3, Pencil, Banknote, BadgeCheck, ListChecks, ShieldCheck, Eye, EyeOff, Sparkles, CircleDollarSign } from 'lucide-react'
 import {type Bill,type Goal,type Item,type Plan, add,today,friday,span,short,cash,uid,asInput,cents,stats,expand,sortBills,active,recap,categories,statusText,sum} from './model'
-import {getPlan,putPlan} from './link'
+import {getPlan,putPlan,changed,importFeed} from './link'
+import {clock, type FeedStatus} from './freshness'
+import {PlanCard,MathLines,PurchaseCheck} from './plan-card'
 import {isBank} from './ledger'
-type Sheet={kind:'plan'|'share'|'info'|'item'|'bill'|'goal'|'day'|'delete',item?:Item,bill?:Bill,goal?:Goal,day?:string}
+type Sheet={kind:'plan'|'share'|'info'|'item'|'bill'|'goal'|'check'|'day'|'delete',item?:Item,bill?:Bill,goal?:Goal,day?:string}
 const tabs=['Week','Bills','Progress','Activity']
 const icons=[Wallet,CalendarDays,PiggyBank,ReceiptText]
-const marks=[ShoppingCart,Car,Baby,Utensils,UserRound,UserRound,Package]
+const marks=[ShoppingCart,Car,Baby,Utensils,UserRound,UserRound,Package,ShoppingBag,HeartPulse,MonitorPlay]
 function Mark({i}:{i:number}){const Icon=marks[i];return <span className={'mark c'+i}><Icon size={19}/></span>}
 const editDate=(d:string)=>d?short(d)+', '+d.slice(0,4):'Date to check'
 const defaultAmounts=()=>Array<string>(6).fill('')
@@ -24,19 +26,54 @@ export default function Dashboard(){
  const [err,error]=useState(''),[note,notify]=useState(''),[saving,setSaving]=useState(false),[modal,show]=useState<Sheet|null>(null),[view,setView]=useState(0),[dev,setDev]=useState(false),[filter,setFilter]=useState('All'),[cat,setCat]=useState(-1),[busy,setBusy]=useState(false),[old,setOld]=useState(false),[hide,setHide]=useState(false)
  const [amounts,setAmounts]=useState(defaultAmounts),[progressType,setType]=useState(false)
  const activeWeek=useRef(""),version=useRef(-1),locking=useRef(false),form=useRef<Sheet|null>(null)
+ const [health,setHealth]=useState<FeedStatus>({last:null,warning:'Checking import status.',running:false})
+ const [syncError,setSyncError]=useState(''),[importing,setImporting]=useState(false),[hasRows,setHasRows]=useState(false)
+ const [weekly,setWeekly]=useState('')
+ const reading=useRef(false),fullRead=useRef(0),queued=useRef(false)
  form.current=modal
- async function read(quiet=false){
+ async function read(quiet=false,pull=false,probe=false){
    if(locking.current||form.current)return
+   if(reading.current){if(pull)queued.current=true;return}
+   reading.current=true
    if(!quiet)setBusy(true)
+   if(pull)setImporting(true)
    try{
+     if(probe&&Date.now()-fullRead.current<75000&&!(await changed()))return
+     let failure='',result=''
+     if(pull){
+       try{result=await importFeed()}
+       catch{failure='Could not confirm the import. Showing saved activity.'}
+     }
      const d=await getPlan()
-     if(locking.current||form.current||version.current>d.revision)return
+     if(locking.current||form.current||version.current>d.revision){fullRead.current=0;return}
+     d.accept();fullRead.current=Date.now()
      const now=today();const before=activeWeek.current;activeWeek.current=friday(now);setWeek(v=>!v||v===before?friday(now):v);setDay(now)
-     version.current=d.revision;setRev(d.revision);setSaved(d.saved);setPlan(d.plan);setHints(d.hints);setLinked(d.linked);setDev(!!d.dev);setOld(false);error('')
+     version.current=d.revision;setRev(d.revision);setSaved(d.saved);setPlan(d.plan);setHints(d.hints)
+     setLinked(d.linked);setDev(!!d.dev);setOld(false);error('');setHealth(d.health);setHasRows(d.hasRows)
+     if(pull||d.health.last!==health.last)setSyncError(failure)
+     if(pull&&result&&!d.health.warning&&!d.health.running)notify(result)
    }catch(e){setOld(true);if(!quiet)error(e instanceof Error?e.message:'Please check your connection and retry.')}
-   finally{setBusy(false)}
+   finally{
+     reading.current=false;setBusy(false);setImporting(false)
+     if(queued.current&&!form.current){queued.current=false;void latestRead.current(false,true)}
+   }
  }
- useEffect(()=>{void read();const focus=()=>{if(!document.hidden)void read(true)};window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);const t=setInterval(focus,90000);return()=>{clearInterval(t);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus)}},[])
+ const latestRead=useRef(read);latestRead.current=read
+ useEffect(()=>{
+   const refresh=()=>{if(!document.hidden)void latestRead.current(true)}
+   const probe=()=>{if(!document.hidden)void latestRead.current(true,false,true)}
+   void read();window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh)
+   const t=setInterval(probe,15000)
+   return()=>{clearInterval(t);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)}
+ },[])
+ useEffect(()=>{
+   if(!modal&&plan&&(old||queued.current)){
+     const pull=queued.current
+     queued.current=false
+     void latestRead.current(true,pull)
+   }
+ },[modal])
+ useEffect(()=>{if(health.running&&!modal){const t=setTimeout(()=>void latestRead.current(true),6000);return()=>clearTimeout(t)}},[health,modal])
  useEffect(()=>{if(!note)return;const t=setTimeout(()=>notify(''),3000);return()=>clearTimeout(t)},[note])
  function open(v:Sheet|null){error('');show(v);if(v?.kind==='goal')setType(v.goal?.savings??false)}
  function nav(n:number,choose=-1){setView(n);setFilter('All');setCat(choose);open(null);window.scrollTo(0,0)}
@@ -45,26 +82,29 @@ export default function Dashboard(){
    locking.current=true;setSaving(true);error('')
    try{
      const data=await putPlan(p,rev)
-     setPlan(p);version.current=data.revision;setRev(data.revision);setSaved(data.saved);notify(msg);setOld(false);show(null);return true
+     setPlan(data.plan);version.current=data.revision;setRev(data.revision);setSaved(data.saved);notify(msg);fullRead.current=0;show(null);return true
    }catch(e){setOld(true);error(e instanceof Error?e.message:'Check the connection before retrying.');return false}
    finally{locking.current=false;setSaving(false)}
  }
  if(!plan||!week||!day)return <main className="loading"><img src="./mark.svg" alt="" width={48}/><h1>Our week</h1>{err?<><p>{err}</p><button className="primary" onClick={()=>read()}>Retry</button><a className="planlink" href="../index.html">Family Budget</a></>:<p>Opening your plan…</p>}</main>
  const p=plan,names=categories(p),s=stats(p,week), all=expand(p.bills,day).sort(sortBills), openBills=all.filter(active), actions=openBills.filter(b=>b.priority), attention=actions.length?actions:openBills.filter(b=>b.when&&b.when<=add(day,7))
  const shown=all.filter(b=>filter==='All'||(filter==='Open'?active(b):filter==='Sent'?b.stage==='sent':!active(b)))
- const entries=s.rows.filter(i=>(cat<0||cat===i.cat)&&(filter==='All'||filter===i.state))
+ const activeFilter=filter==='review'&&!s.review.length?'All':filter
+ const entries=s.rows.filter(i=>(cat<0||cat===i.cat)&&(activeFilter==='All'||(activeFilter==='review'?i.review:activeFilter==='ignore'?i.state==='ignore'&&!i.review:activeFilter===i.state)))
+ const excluded=s.rows.filter(i=>i.state==='ignore'&&!i.review)
+ const coverGap=week<(p as Plan&{start:string}).start
+ const issue=old?'Your view may be out of date.':syncError||health.warning||(health.running?'Import in progress.':!linked?'Check your bank connection.':!hasRows?'No checking entries returned.':coverGap?'This week starts before tracking began.':'')
+ const trust=!issue&&!importing
+ const seeReview=()=>{nav(3);setFilter('review')}
  const modalItem=modal?.item,fromBank=!!modalItem&&isBank(modalItem.id),b=modal?.bill,g=modal?.goal
  const current=friday(day)===week
- const dayNames=['Fri','Sat','Sun','Mon','Tue','Wed','Thu']
- const chart=dayNames.map((label,i)=>{const d=add(week,i),rows=s.rows.filter(x=>x.date===d);return {d,label,done:sum(rows.filter(x=>x.state==='posted'&&x.amount>0)),pending:sum(rows.filter(x=>x.state==='pending'&&x.amount>0))}})
- const max=Math.max(...chart.map(x=>x.done+x.pending),1)
- const skip=sum(s.rows.filter(i=>i.state==='ignore')),refunds=sum(s.rows.filter(i=>i.state==='posted'&&i.amount<0))
+ const existingRule=modalItem?.merchant?p.merchantRules?.[modalItem.merchant]:undefined
  const masked=(v:number|null)=>hide?'••••':cash(v)
  const limitsReady=!!p.checked[week]
- function limits(){setAmounts(s.limits.map(asInput));open({kind:'plan'})}
+ function limits(){setWeekly(asInput(p.weekly?.[week]??null));setAmounts(s.limits.map(asInput));open({kind:'plan'})}
  function move(n:number){setWeek(add(week,n*7));setFilter('All');setCat(-1)}
  const weekNav=<div className="dates"><button className="ic" aria-label="Earlier week" onClick={()=>move(-1)}><ChevronLeft size={19}/></button><button className="thisdate" title="Return to this week" onClick={()=>setWeek(friday(day))}>{span(week)}{week.slice(0,4)!==day.slice(0,4)?', '+week.slice(0,4):''}</button><button className="ic" aria-label="Later week" onClick={()=>move(1)}><ChevronRight size={19}/></button></div>
- const listEntry=(i:Item)=><button className="row" key={i.id} onClick={()=>open({kind:'item',item:i})}><Mark i={i.cat}/><span className="grow"><b>{i.name}</b><small>{short(i.date)} · {names[i.cat]} · {i.state==='ignore'?'Excluded':i.state==='posted'?'Posted':'Pending'}</small></span><b className={i.amount<0?'green':''}>{i.amount<0?'+':''}{masked(Math.abs(i.amount))}</b></button>
+ const listEntry=(i:Item)=><button className="row" key={i.id} onClick={()=>open({kind:'item',item:i})}><Mark i={i.cat}/><span className="grow"><b>{i.name}</b><small>{short(i.date)} · {i.review?'Transfer to check':i.state==='ignore'?i.why||'Excluded':names[i.cat]} · {i.review?(i.bankPending?'Pending':'Posted'):i.state==='ignore'?(i.bankPending?'Pending · excluded':'Excluded'):i.state==='posted'?'Posted':'Pending'}</small></span><b className={i.amount<0&&i.state!=='ignore'?'green':''}>{i.amount<0?'+':''}{masked(Math.abs(i.amount))}</b></button>
  function billLine(o:Bill,focus=false){
    const done=!active(o),overdue=o.when&&o.when<day&&!done
    const Icon=done?CircleCheck:o.stage==='sent'?Clock3:o.priority||overdue?AlertCircle:CalendarDays
@@ -73,21 +113,16 @@ export default function Dashboard(){
  const group=(title:string,children:React.ReactNode,action?:React.ReactNode)=><section className="panel"><div className="line heading"><h2>{title}</h2>{action}</div>{children}</section>
  const jump=(t:string,fn:()=>void)=><button className="text" onClick={fn}>{t}</button>
  const empty=(t:string)=><p className="empty">{t}</p>
- function summary(){
-   return <div className="hero"><div className="herohead"><div><div className="heroLabel">Posted this week</div><div className="big">{masked(s.posted)}</div></div><div className="hold"><div className="heroLabel">Pending</div><strong>{masked(s.pending)}</strong></div></div>
-    <div className="graph">{chart.map(x=><button key={x.d} onClick={()=>open({kind:'day',day:x.d})} aria-label={x.label+' '+short(x.d)+' purchases'} className={x.d===day?'today':''}><span className="tower"><span className="segment stripe" style={{height:x.pending/max*100+'%'}}/><span className="segment" style={{height:x.done/max*100+'%'}}/></span><span>{x.label}</span></button>)}</div>
-    <div className="key"><span><i/>Purchases</span><span><i className="stripe"/>Pending</span>{refunds<0&&<span>{masked(-refunds)} refunded</span>}</div>
-    <button className="explainer" onClick={()=>open({kind:'info'})}>How totals work <Info size={14}/></button></div>
- }
- const breakdown=group('Weekly spending',<>
-    <p className="desc">{limitsReady?'Limits include carryover. Pending purchases count once.':'Track purchases now. Set limits together once bills are covered.'}</p>
-    {[6,0,1,2,3,4,5].map(i=>{
+ const breakdown=group('Where it went',<>
+    <p className="desc">Every included purchase counts once, even in Other. Tap a category for the exact charges.</p>
+    {names.map((_,i)=>{
       const cap=s.caps[i]??null,v=s.spend[i]+s.hold[i],count=s.rows.filter(x=>x.cat===i&&x.state!=='ignore').length
-      if(i===6&&!count)return null
-      return <button className="row catrow" key={i} onClick={()=>nav(3,i)}><Mark i={i}/><span className="grow"><b>{i===6?'To sort · '+count:names[i]}</b>
-      {cap!==null?<><span className="meter"><i style={{width:Math.min(100,Math.max(0,100*v/Math.max(cap,1)))+'%',background:v>cap?'#ca622e':''}}/></span><small>{masked(v)} tracked · {masked(cap)} limit</small></>:i===6?<small>Tap to categorize</small>:s.hold[i]!==0?<small>Includes {masked(s.hold[i])} pending</small>:null}</span><b className={cap!==null&&v>cap?'orange':''}>{cap===null?(count?masked(v):'—'):masked(Math.abs(cap-v))+(v>cap?' over':' left')}</b></button>})}
-    {skip!==0&&<button className="text full" onClick={()=>{nav(3);setFilter('ignore')}}>Review {masked(skip)} excluded from spending</button>}</>,jump('Set limits',limits))
- const shareText=recap(p,week)
+      if(cap===null&&!count)return null
+      return <button className="row catrow" key={i} onClick={()=>nav(3,i)}><Mark i={i}/><span className="grow"><b>{names[i]}</b>
+      {cap!==null?<><span className="meter"><i style={{width:Math.min(100,Math.max(0,100*v/Math.max(cap,1)))+'%',background:v>cap?'#ca622e':''}}/></span><small>Target {masked(cap)} incl. carry</small></>:<small>{count} {count===1?'entry':'entries'}{s.hold[i]>0?' · '+masked(s.hold[i])+' pending':''}</small>}</span><b className={cap!==null&&v>cap?'orange':''}>{masked(v)}</b></button>})}
+    {!s.rows.some(i=>i.state!=='ignore')&&empty('No purchases recorded for this week.')}
+    {excluded.length>0&&<button className="text full" onClick={()=>{nav(3);setFilter('ignore')}}>Review excluded activity ({excluded.length})</button>}</>,jump('Activity',()=>nav(3)))
+ const shareText=recap(p,week,trust)
  const capDate=week!==friday(day)&&week<day?week:day
 
  async function submit(e:React.FormEvent<HTMLFormElement>){
@@ -96,8 +131,15 @@ export default function Dashboard(){
    try{
     if(modal?.kind==='item'){
       if(modalItem&&fromBank){
-        const item:Item={...modalItem,cat:+get('cat'),state:data.has('excluded')?'ignore':modalItem.note.includes('Pending')?'pending':'posted'}
-        await save({...p,items:p.items.map(x=>x.id===item.id?item:x)},'Category saved')
+        const excluded=data.has('excluded'),cat=+get('cat')
+        const item:Item={...modalItem,cat,state:excluded?'ignore':modalItem.bankPending?'pending':'posted',review:false,pinned:true}
+        const merchantRules={...p.merchantRules},key=modalItem.merchant
+        if(key&&data.has('forget'))delete merchantRules[key]
+        else if(key&&data.has('remember')&&!excluded)merchantRules[key]={cat,from:day,after:new Date().toISOString()}
+        if(await save({...p,merchantRules,items:p.items.map(x=>x.id===item.id?item:x)},excluded?'Kept out of spending':'Category saved')){
+          if(modalItem.review&&s.review.length===1&&filter==='review')nav(0)
+          else if(cat!==modalItem.cat||excluded!==(modalItem.state==='ignore')){setCat(-1);setFilter('All')}
+        }
         return
       }
       const val=cents(get('amount'))
@@ -121,11 +163,11 @@ export default function Dashboard(){
       const goal:Goal={id:g?.id||uid(),name:get('name'),savings:progressType,amount,baseline,asof:amount===null?null:(g?.amount===amount?g.asof:day),rate:get('rate')?Number(get('rate')):null,note:get('note')}
       await save({...p,goals:[...p.goals.filter(x=>x.id!==goal.id),goal]},'Progress saved')
     }else if(modal?.kind==='plan'){
-      const values=amounts.map(cents)
+      const values=amounts.map(cents),total=cents(weekly)
       const checked=data.has('ready')
-      if(checked&&!values.some(x=>x!==null))throw Error('Add a limit first or save an unconfirmed draft.')
+      if(checked&&total==null&&!values.some(x=>x!==null))throw Error('Add a limit first or save an unconfirmed draft.')
       if(checked&&week>friday(day))throw Error('Save a draft for now. Confirm once the week starts.')
-      await save({...p,limits:{...p.limits,[week]:values},checked:{...p.checked,[week]:checked}},checked?'Weekly plan saved':'Draft saved')
+      await save({...p,weekly:{...p.weekly,[week]:total},limits:{...p.limits,[week]:values},checked:{...p.checked,[week]:checked}},checked?'Weekly plan saved':'Draft saved')
     }
    }catch(e){error(e instanceof Error?e.message:'Check the fields.')}
  }
@@ -135,7 +177,7 @@ export default function Dashboard(){
     if(g)await save({...p,goals:p.goals.filter(i=>i.id!==g.id)},'Goal removed')
     if(b&&!b.monthly&&!b.id.includes('~'))await save({...p,bills:p.bills.filter(i=>i.id!==b.id)},'Bill removed')
  }
- const label=modal?.kind==='plan'?'Weekly limits':modal?.kind==='item'?(modalItem?'Edit activity':'Add spending'):modal?.kind==='bill'?(b?'Check a bill':'Add a bill'):modal?.kind==='goal'?(g?'Update progress':'New goal or card'):modal?.kind==='info'?'About your numbers':modal?.kind==='day'?short(modal.day!):'Share the week'
+ const label=modal?.kind==='check'?'Check a purchase':modal?.kind==='plan'?'Plan our week':modal?.kind==='item'?(modalItem?'Edit activity':'Add spending'):modal?.kind==='bill'?(b?'Check a bill':'Add a bill'):modal?.kind==='goal'?(g?'Update progress':'New goal or card'):modal?.kind==='info'?'About your numbers':modal?.kind==='day'?short(modal.day!):'Share the week'
  const primary=(title:string)=><button className="primary full" type="submit" disabled={saving}>{saving?'Saving…':title}</button>
  const footer=(verb:string,canRemove:boolean)=><>{err&&<p className="warning" role="alert">{err}</p>}{primary(verb)}{canRemove&&<button type="button" disabled={saving} className="remove" onClick={remove}>Remove from tracker</button>}</>
  const goalCard=(v:Goal)=>{
@@ -145,24 +187,27 @@ export default function Dashboard(){
     {progress!==null&&<span className="meter"><i style={{width:progress+'%'}}/></span>}
     <small>{v.asof?editDate(v.asof):'Update amount'}{v.rate!==null?' · '+v.rate+'% APR':''}{progress!==null&&!hide?' · '+Math.round(progress)+'% '+(v.savings?'saved':'paid down'):''}</small><p className="desc">{hide?"":v.note}</p></button>
  }
- const reloadButton=<button className="ic" aria-label="Reload saved changes" disabled={busy} onClick={()=>read()}><RefreshCw size={18} className={busy?'spin':''}/></button>
+ const reloadButton=<button className="text sync" aria-label="Sync now" disabled={busy||health.running} onClick={()=>read(false,true)}><RefreshCw size={15} className={busy||health.running?'spin':''}/>{busy||health.running?'Checking…':'Sync now'}</button>
  return <><div className="shell"><header>
    <div className="line"><button onClick={()=>nav(0)} className="brand"><img width={37} height={37} alt="" src="./mark.svg"/>Our week</button>
-    <div className="actions"><button className="ic" onClick={()=>setHide(!hide)} aria-label={hide?'Show amounts':'Hide amounts'}>{hide?<EyeOff size={19}/>:<Eye size={19}/>}</button>{reloadButton}<button className="share" onClick={()=>open({kind:'share'})}><Share2 size={17}/>Share</button></div></div>
+    <div className="actions"><button className="ic" onClick={()=>setHide(!hide)} aria-label={hide?'Show amounts':'Hide amounts'}>{hide?<EyeOff size={19}/>:<Eye size={19}/>}</button><button className="share" onClick={()=>open({kind:'share'})}><Share2 size={17}/>Share</button></div></div>
    <nav aria-label="Main">{tabs.map((v,i)=>{const Icon=icons[i];return <button key={v} aria-current={i===view?'page':undefined} onClick={()=>nav(i)}><Icon size={20}/>{v}</button>})}</nav>
  </header>
  <main>
  {dev&&<p className="warning">Preview · sample data</p>}
- {old&&<button className="warning full" onClick={()=>read()}>This view may be outdated. Tap to reload.</button>}
+
  <div className="line title"><h1>{view===0?(current?'This week':'Week view'):view===3?'Activity':tabs[view]}</h1>{view===0||view===3?weekNav:<button className="primary" onClick={()=>open({kind:view===1?'bill':'goal'})}><Plus size={17}/>{view===1?'Bill':'Goal or card'}</button>}</div>
- <div className="context"><button className="text subtle" onClick={()=>open({kind:'info'})}><Info size={15}/>{linked?'Checking activity through '+short(p.snapshot):'Check bank connection'}</button>{!current&&(view===0||view===3)&&jump('Today',()=>setWeek(friday(day)))}</div>
- {(view===0||view===3)&&(!linked||add(p.snapshot,3)<day||week<(p as Plan&{start:string}).start)&&<p className="warning">Checking data is incomplete for this period. Confirm before relying on totals.</p>}
+ <div className="context"><button className="text subtle" onClick={()=>open({kind:'info'})}><Info size={15}/>{health.last?'Feed checked '+clock(health.last):'Import details'}</button>{reloadButton}</div>
+ {(view===0||view===3)&&!current&&jump('Return to this week',()=>setWeek(friday(day)))}
+ {issue&&<p className="warning notice" role="status">{issue} Check your bank for anything missing. {old&&<button className="text" onClick={()=>read()}>Reload</button>}</p>}
  {view===0&&<div className="columns">
-   <div className="stack">{summary()}
-    <div className="quick"><button className="primary" onClick={()=>open({kind:'item'})}><Plus size={19}/>Add expense</button><button className="secondary" onClick={limits}><ListChecks size={19}/>{limitsReady?'Edit limits':'Plan week'}</button></div>
-    {limitsReady&&breakdown}
-    {group('Check together',attention.length?<>{attention.slice(0,4).map(o=>billLine(o,true))}</>:empty('Review your full bill list each payday.'),jump('View bills',()=>nav(1)))}
-   </div><div className="stack">{!limitsReady&&breakdown}
+   <div className="stack">
+    <PlanCard s={s} masked={masked} trust={trust} info={()=>open({kind:'info'})} edit={limits} check={()=>open({kind:'check'})} examine={()=>nav(3)} review={seeReview}/>
+    {s.review.length>0&&<button className="nudge review" onClick={seeReview}><CircleHelp size={21}/><span><b>Check {s.review.length} {s.review.length===1?'transfer':'transfers'}</b><small>{masked(s.reserved)} set aside in the plan</small></span><ChevronRight size={17}/></button>}
+    <div className="quick"><button className="secondary" onClick={()=>open({kind:'item'})}><Plus size={18}/>Add expense</button>
+    {s.ceiling!=null?<button className="secondary" onClick={limits}><ListChecks size={18}/>Edit plan</button>:<button className="secondary" onClick={()=>nav(3)}><ReceiptText size={18}/>Activity</button>}</div>
+    {group('Check together',attention.length?<>{attention.slice(0,3).map(o=>billLine(o,true))}</>:empty('Review your full bill list each payday.'),jump('View bills',()=>nav(1)))}
+   </div><div className="stack">{breakdown}
    <button className="nudge" onClick={()=>nav(2)}><PiggyBank size={25}/><span><b>Savings & card balances</b><small>Check balances and update progress</small></span></button></div>
  </div>}
  {view===1&&<>
@@ -173,29 +218,36 @@ export default function Dashboard(){
  {view===2&&<><p className="desc">Update from statements. Bill payments do not automatically change these balances.</p><div className="goalgrid">{[...p.goals].sort((a,b)=>Number(b.savings)-Number(a.savings)).map(goalCard)}</div>{!p.goals.length&&empty('Add your first savings goal or card.')}</>}
  {view===3&&<>
    <div className="line tools"><select aria-label="Category" value={cat} onChange={e=>setCat(+e.target.value)}><option value={-1}>All categories</option>{names.map((v,i)=><option key={i} value={i}>{v}</option>)}</select><button className="primary" onClick={()=>open({kind:'item'})}><Plus size={17}/>Add</button></div>
-   <div className="filters">{['All','posted','pending','ignore'].map(f=><button className={filter===f?'sel':''} onClick={()=>setFilter(f)} key={f}>{f==='ignore'?'Excluded':f[0].toUpperCase()+f.slice(1)}</button>)}</div>
+   <div className="filters">{['All','posted','pending','ignore',...(s.review.length?['review']:[])].map(f=><button className={activeFilter===f?'sel':''} onClick={()=>setFilter(f)} key={f}>{f==='ignore'?'Excluded':f==='review'?'Check':f[0].toUpperCase()+f.slice(1)}</button>)}</div>
+   {activeFilter==='review'&&<p className="desc">Tap a transfer. Keep it excluded if you moved money or paid a separate bill. Uncheck the box to count a purchase.</p>}
    <div className="panel">{entries.length?entries.map(listEntry):empty('No entries here for this week.')}</div>
-   <p className="desc">Tap an entry to sort it. Bank entries update with the feed. Mark manual payments as posted when they clear.</p>
+   <p className="desc">Tap an entry to see its source or correct a category. Pending amounts and dates can change. Bank entries update on import.</p>
  </>}
  <footer><ShieldCheck size={15}/> <a className="planlink" href="../index.html">Family Budget</a> · {saved?'Saved '+new Date(saved).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Chicago'}):'Ready to use'}</footer>
  </main></div>
  {note&&!modal&&<div className="toast" role="status"><CircleCheck size={18}/>{note}</div>}
 
  {modal&&<Modal title={label} close={()=>open(null)} saving={saving}>
- {modal.kind==='info'&&<div className="detail"><p>{linked?'Latest checking activity dated '+editDate(p.snapshot)+'.':'No checking entries returned.'} Reload checks the existing bank feed and your shared updates. New bank activity can take time to appear.</p>
- <p>Posted spending is purchases minus refunds. Pending charges are separate until you mark them posted. The bars show purchases by day. Excluded transfers, deposits and bill payments stay out.</p>
- <p>Weeks run Friday through Thursday, Central time. Totals describe what’s been entered. An empty week doesn’t mean the bank had no activity.</p>
- <p>Only enter cash or unlinked spending. To sort a bank purchase, tap it in Activity. Deposits, transfers and fixed bills are filtered. Bill status and debt balances need your confirmation. No button moves money.</p>
+ {modal.kind==='check'&&<PurchaseCheck s={s} masked={masked} hidden={hide}/>}
+ {modal.kind==='info'&&<div className="detail">
+ <MathLines s={s} trust={trust} masked={masked}/>
+ <p>{health.last?'Last successful feed check '+clock(health.last)+'.':'Import time unavailable.'} {hasRows?'Newest checking entry dated '+editDate(p.snapshot)+'.':''} Sync now asks the connected service for changes. Your bank may show newer activity.</p>
+ <p>Friday to Thursday, Central time. Linked checking plus manual purchases. Card payments, bills and deposits are separate. Tap an excluded entry in Activity to correct it.</p>
+ <p>Credits can only offset purchases. Unclear outgoing transfers reduce the plan until you confirm them. Category targets are guides within the shared limit.</p>
+ <p>Only add cash or purchases from unlinked accounts. Verify your available cash, bills and balances separately. No button moves money.</p>
  <a className="secondary full" href="../index.html">Open Family Budget</a></div>}
  {modal.kind==='share'&&<div className="detail"><p>Review the text before sharing. It leaves out your bank balances, card details and individual purchases. Share summary sends text. For access on both phones, manage household invites.</p><a className="secondary full" href="../index.html?weekly=invite">Manage household invites</a><pre>{shareText}</pre>
  <button className="primary full" onClick={async()=>{try{if(navigator.share){await navigator.share({text:shareText});open(null)}else{await navigator.clipboard.writeText(shareText);notify('Summary copied');open(null)}}catch(e){if((e as Error).name!=='AbortError')error('Select the text above to copy it manually.')}}}><Share2 size={17}/>Share summary</button>
  <button className="text full" onClick={async()=>{try{await navigator.clipboard.writeText(shareText);notify('Summary copied');open(null)}catch{error('Select the text above to copy it manually.')}}}><Copy size={16}/>Copy text</button>{err&&<p>{err}</p>}</div>}
  {modal.kind==='day'&&<div>{s.rows.filter(x=>x.date===modal.day).map(listEntry)}{!s.rows.some(x=>x.date===modal.day)&&empty('Nothing recorded for this day.')}<button className="primary full" onClick={()=>open({kind:'item',day:modal.day})}>Add expense</button></div>}
  {modal.kind==='item'&&fromBank&&modalItem&&<form onSubmit={submit}>
- <div className="billnote"><b>{modalItem.name} · {masked(modalItem.amount)}</b><p>{modalItem.note}</p></div>
+ <div className="billnote"><b>{modalItem.name} · {masked(Math.abs(modalItem.amount))}{modalItem.amount<0?' credit':''}</b><p>{editDate(modalItem.date)} · {modalItem.note}</p></div>
  <label>Where does this belong?<select name="cat" defaultValue={modalItem.cat}>{names.map((n,i)=><option key={i} value={i}>{n}</option>)}</select></label>
- <label className="tick"><input type="checkbox" name="excluded" defaultChecked={modalItem.state==='ignore'}/>Exclude from weekly totals</label>
- {footer('Save category',false)}</form>}
+ <label className="tick"><input type="checkbox" name="excluded" defaultChecked={modalItem.state==='ignore'}/>{modalItem.review?'Keep excluded and release this hold':'Exclude from weekly totals'}</label>
+ {modalItem.merchant&&<label className="tick"><input type="checkbox" name="remember"/>Use this category for new imports from {modalItem.name} on both phones</label>}
+ {existingRule&&<label className="tick"><input type="checkbox" name="forget"/>Stop using the saved {names[existingRule.cat]} rule for this merchant</label>}
+ {modalItem.bankPending&&<p className="desc">Your bank may replace this pending entry. Check your correction after it posts.</p>}
+ {footer(modalItem.review?'Confirm transfer choice':'Save category',false)}</form>}
  {modal.kind==='item'&&!fromBank&&<form onSubmit={submit}><p className="desc">Only add cash or unlinked purchases here. Checking activity loads automatically.</p>
  <div className="pair"><Inputs required name="amount" label="Amount" amount={modalItem?.amount??null}/><label>Type<select name="kind" defaultValue={(modalItem?.amount??0)<0?'refund':'paid'}><option value="paid">Purchase</option><option value="refund">Refund</option></select></label></div>
  <label>Where or what<input name="name" placeholder="Store or short description" maxLength={70} defaultValue={modalItem?.name} required/></label>
@@ -204,10 +256,13 @@ export default function Dashboard(){
  <label>Status<select name="state" defaultValue={modalItem?.state||'posted'}><option value="posted">Posted</option><option value="pending">Pending</option><option value="ignore">Excluded</option></select></label></div>
  <label>Note<input name="note" maxLength={200} defaultValue={modalItem?.note}/></label>
  {footer('Save activity',!!modalItem)}</form>}
- {modal.kind==='plan'&&<form onSubmit={submit}><p className="desc">{span(week)} · Start with the categories you want to limit. Blank means undecided.</p>
- {p.limits[add(week,-7)]&&<button type="button" className="text" onClick={()=>setAmounts(p.limits[add(week,-7)].map(asInput))}>Copy last week</button>}
+ {modal.kind==='plan'&&<form onSubmit={submit}><p className="desc">{span(week)} · Agree on one limit for both of you, after bills and savings. Include spending already recorded this week.</p>
+ <label>Shared weekly limit<span className="money"><span>$</span><input aria-label="Shared weekly limit" inputMode="decimal" placeholder="Enter an amount" value={weekly} onChange={e=>setWeekly(e.target.value)}/></span></label>
+ <p className="desc">Each week starts fresh. All included purchases count, regardless of category.</p>
+ {p.limits[add(week,-7)]&&<button type="button" className="text" onClick={()=>{setWeekly(asInput(p.weekly?.[add(week,-7)]??null));setAmounts(p.limits[add(week,-7)].map(asInput))}}>Copy last week</button>}
+ <details open={s.limits.some(v=>v!==null)}><summary>Optional category targets</summary>
  <div className="limits">{names.slice(0,6).map((n,i)=><label className="limit" key={i}><Mark i={i}/><span className="grow">{n}{s.carry[i]!==0&&<small>{cash(s.carry[i])} carried</small>}</span><span className="money"><span>$</span><input aria-label={n} inputMode="decimal" value={amounts[i]} onChange={e=>setAmounts(amounts.map((v,j)=>i===j?e.target.value:v))} placeholder="—"/></span></label>)}</div>
- <p className="desc">Unused money carries within the month. Overspending carries forward. Unsorted purchases stay separate until categorized.</p>
+ <p className="desc">Unused category amounts carry within the month. Overspending carries forward. Neither changes your shared limit.</p></details>
  <label className="tick"><input type="checkbox" name="ready" defaultChecked={limitsReady}/>We checked available cash and all commitments through payday. These limits are funded.</label>
  <p className="desc">Leave unchecked to save a draft without remaining amounts.</p>{footer('Save week',false)}</form>}
  {modal.kind==='bill'&&<form onSubmit={submit}>
