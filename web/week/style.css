@@ -39,3 +39,72 @@ dialog{padding:0;color:var(--ink);border:0;border-radius:24px;background:#fff;wi
 .toast svg{flex:none}
 @media(max-width:760px){.decision{padding-top:12px}.parts{margin-top:13px;padding-top:11px}.context .subtle{font-size:.81rem}.context{gap:5px}.parts b{font-size:.98rem}}
 @media(max-width:365px){.decision{padding:10px 14px 15px}.decision .heroLabel{font-size:.9rem}.math,.parts span,.context .sync,.context .subtle{font-size:.76rem}.parts b{font-size:.92rem}.parts button+button{padding-left:6px}.parts{gap:4px}.context .subtle svg{display:none}.filters{flex-wrap:wrap}.filters button{font-size:.8rem}.testbuy{font-size:.94rem}}
+
+/* Paycheck home */
+.payhero{padding:19px 22px;background:linear-gradient(128deg,#073e39,#095949);color:white}
+.payhero button{color:inherit;line-height:1.25}
+.payhero .big{font-size:clamp(2.12rem,6vw,2.8rem);margin:4px 0 9px}
+.bankline,.cashline,.balances,.cashline span,.cashline b,.sortbox,.accountrow{display:flex;align-items:center}
+.bankline,.balances,.cashline{justify-content:space-between;width:100%;gap:6px}
+.payhero .bankline{justify-content:flex-start;font-size:.92rem;color:#d6eee6;min-height:27px;text-align:left;font-weight:550}
+.balances{color:#daf1e9;font-size:.88rem;line-height:1.4;flex-wrap:wrap;margin-bottom:13px}
+.cashline{border-top:1px solid #ffffff26;font-size:.95rem;font-weight:500;min-height:43px;gap:7px;padding:6px 0}
+.cashline span{gap:7px;text-align:left;color:#e0f5ed}
+.cashline svg{flex:none}
+.cashline b{font-weight:650;justify-content:flex-end;gap:3px;text-align:right}
+.cashsub{color:#d9ebe6;font-size:.84rem;line-height:1.35;padding-bottom:10px}
+.cashsub.last{padding:9px 0 0;font-size:.8rem;text-align:center}
+.payhero .testbuy{color:#123928;margin-top:6px}
+.resultline{font-size:.92rem}
+.resultline b{color:#d2fbb0}
+.fund .line{gap:4px}
+.fund .line b:last-child{text-align:right}
+.fund .draft{color:#536b6c;font-size:.91rem;font-weight:550}
+.fund .grow .meter{height:6px;margin:9px 0 5px}
+.funds .desc{padding:3px 0 10px}
+.sortbox{width:100%;text-align:left;border-radius:13px;background:#fff0dd;padding:12px 13px;color:#80420c;justify-content:flex-start;font-size:.93rem;line-height:1.35;margin-bottom:7px;gap:10px}
+.sortbox span{flex:1}
+.sortbox small,.accountrow small{display:block;font-size:.83rem;font-weight:450;margin-top:3px}
+.mobileFunds{display:block}
+.block{display:grid;gap:12px;border-top:1px solid #dae6e3;padding:16px 0 3px}
+.block h3{margin:0;font-size:1.08rem;letter-spacing:-.025em}
+.block .filters{margin:0}
+.block .filters button{font-size:.86rem}
+.block details p,.block p{font-size:.91rem;line-height:1.45;color:#4a6668}
+.block details p{margin-top:12px}
+.compact{min-height:35px;font-size:.92rem;gap:8px;border-bottom:1px solid var(--line)}
+.accountrow{padding:12px 0;border-bottom:1px solid var(--line)}
+.accountrow small{color:var(--dim)}
+form input[type=month],form input[type=date]{min-width:0;max-width:100%;appearance:none}
+.accountrow span{padding-right:10px}
+@media(max-width:990px) and (min-width:761px){.brand{font-size:1rem;gap:5px}.brand img{width:29px;height:29px}nav{left:51%}nav button{font-size:.88rem;padding:0 9px}}
+@media(max-width:760px){.mobileFunds{display:block}.desktopFunds{display:none}.payhero{padding:15px 18px 13px}.balances{font-size:.84rem}.cashline{font-size:.9rem;min-height:41px}.cashsub{font-size:.81rem}.cashsub.last{font-size:.77rem}.brand{font-size:1.1rem}.resultline b{font-size:.85rem}.title h1{font-size:1.47rem}.fund .draft{font-size:.89rem}.fund .grow small{font-size:.82rem}input[type=month]{max-width:100%}.filters button{white-space:nowrap}}
+@media(max-width:365px){.payhero{padding:12px 13px}.payhero .big{font-size:2rem}.balances{font-size:.78rem;gap:3px}.cashline,.resultline b{font-size:.81rem}.cashline span{gap:4px}.brand{font-size:1rem;gap:5px}.brand img{width:26px;height:26px}.title h1{font-size:1.23rem}.fund .grow .line b{font-size:.87rem}.cashline span svg{display:none}.cashsub.last{font-size:.75rem}.actions .ic{width:31px}.thisdate{font-size:.78rem}.fund .mark{width:30px;height:30px}.row.fund{gap:7px}.pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.early{display:flex;align-items:center;gap:6px;width:100%;font-size:.86rem;text-align:left;border-radius:10px;color:#ffefca;background:#ffffff13;padding:9px 10px;margin-bottom:7px;font-weight:600;justify-content:space-between}
+.early svg{flex:none}
+@media(max-width:760px){
+ .homegrid>.stack{display:contents}
+ .homegrid .payhero{order:-2}
+ .homegrid .mobileFunds{order:-1}
+}
+.payhero .bankcash:first-child{border-top:0;padding-top:0;min-height:33px}
+.bankcash b{font-size:1.15rem;white-space:nowrap}
+.bankcash span{font-size:.9rem;line-height:1.15}
+.payhero .freeamount{color:#d3ffa9}
+.payhero .shortfall{color:#ffca9f}
+.orders .pair,.orders button{margin-top:10px}
+.orders button:disabled{opacity:.6}
+@media(max-width:760px){
+ .homegrid .payhero{padding-top:14px}
+ .balances{padding-bottom:10px}
+ .payhero .cashline span{font-size:.86rem}
+ .payhero .cashline{min-height:37px}
+ .payhero .bankcash:first-child{min-height:30px}
+ .payhero .cashsub{padding-bottom:6px}
+ .payhero .cashsub.last{padding-bottom:0}
+ .funds .row{min-height:64px;padding:9px 0}
+ .funds .heading{min-height:37px}
+ .resultline span{flex-shrink:1}
+ .resultline b{max-width:52%}
+ .payhero .big{font-size:2.2rem}
+}

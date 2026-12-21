@@ -1,6 +1,6 @@
 {
-  "name": "Our week • Family Budget",
-  "short_name": "Our week",
+  "name": "Family Budget • Paycheck",
+  "short_name": "Family Budget",
   "start_url": "./index.html",
   "id": "./index.html",
   "scope": "../",

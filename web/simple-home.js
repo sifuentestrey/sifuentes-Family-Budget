@@ -122,7 +122,7 @@ function render(host, data) {
 
   host.innerHTML = `
     <a href="./week/index.html" style="display:flex;align-items:center;justify-content:space-between;padding:18px;background:#07594e;color:white;gap:12px;border-radius:18px;text-decoration:none;margin-bottom:12px">
-      <span><b style="display:block;font-size:21px">Our week</b><span style="display:block;font-size:14px;margin-top:4px">Spending, bill checks and goals</span></span>
+      <span><b style="display:block;font-size:21px">Paycheck home</b><span style="display:block;font-size:14px;margin-top:4px">Checking, bills and funds until payday</span></span>
       <b style="padding:8px 12px;border-radius:22px;background:#d3fbb7;color:#0d463a;font-size:14px">Open</b>
     </a>
     <details class="sh-hero" style="padding:14px 17px">
@@ -200,7 +200,7 @@ window.addEventListener('family-budget:data-changed', () => {
 
 // A single, fixed destination after login. The sign-in and invite forms stay
 // in the existing Connect screen. Opening either route never creates an invite.
-const weeklyIntent = new URLSearchParams(location.search).get('weekly');
+const weeklyIntent = !location.search && !location.hash ? 'return' : new URLSearchParams(location.search).get('weekly');
 if (['return', 'invite'].includes(weeklyIntent)) {
   const goToConnect = async () => {
     const { getSession, onAuthChange } = await import('./connect.js');

@@ -34,6 +34,8 @@ function sourceDecision(t:Purchase){
   const tagged=(cat:number,why:string)=>({cat,why:'Feed detail · '+why})
   if(pc==='TRANSPORTATION_GAS')return tagged(1,'Fuel')
   if(pc.endsWith('_CONVENIENCE_STORES'))return tagged(6,'Convenience store. Fuel is unconfirmed.')
+  if(pc==='FOOD_AND_DRINK_GROCERIES'&&/\b(wal[- ]?mart|target|costco|sam.s club)\b/i.test(label(t)))
+    return {cat:7,why:'Mixed retailer · check the grocery portion'}
   if(pc==='FOOD_AND_DRINK_GROCERIES')return tagged(0,'Groceries')
   if(/^FOOD_AND_DRINK_(RESTAURANT|FAST_FOOD|COFFEE|OTHER_FOOD_AND_DRINK)/.test(pc))return tagged(3,'Food or drinks')
   if(/^(GENERAL_SERVICES_CHILDCARE|EDUCATION_PRIMARY_AND_SECONDARY_SCHOOLS)$/.test(pc))return tagged(2,'Childcare or school')
@@ -84,7 +86,7 @@ export function feed(rows:Purchase[],cfg:Settings,through:string){
     const review=!choice&&reason==='Check transfer'
     const why=choice?(ignored?'Excluded by household':'Household choice'):reason||(learned!=null?'Shared merchant rule':fallback.why)
     const row:Item={id:key,name,amount,date:t.posted_date,cat,state:ignored?'ignore':t.pending?'pending':'posted',
-      bankPending:t.pending,merchant,review,why,note:'Linked checking · '+(t.pending?'Pending. Amount and date can change.':'Posted.')+' '+why}
+      bankPending:t.pending,multi:t.pfc_detailed?.endsWith("_SUPERSTORES"),resolved:!!choice||learned!==undefined,merchant,review,why,note:'Linked checking · '+(t.pending?'Pending. Amount and date can change.':'Posted.')+' '+why}
     // Excluded entries remain inspectable and reversible, without becoming purchases.
     if(ignored&&reason)excluded.push(row)
     else items.push(row)
@@ -98,6 +100,6 @@ export function forStorage(p:Plan,base:Settings,bank:Item[]):Settings {
     const r=fresh.get(i.id)
     if(r&&(r.cat!==i.cat||r.state!==i.state||!!r.review!==!!i.review||i.pinned))overrides[i.id]={cat:i.cat,excluded:i.state==='ignore'}
   }
-  return {...base,names:p.names,goals:p.goals,limits:p.limits,weekly:p.weekly,merchantRules:p.merchantRules,
+  return {...base,payday:p.payday,names:p.names,goals:p.goals,limits:p.limits,weekly:p.weekly,merchantRules:p.merchantRules,
     checked:p.checked,bills:p.bills,overrides,items:p.items.filter(i=>!isBank(i.id))}
 }
