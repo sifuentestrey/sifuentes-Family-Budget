@@ -1,3 +1,4 @@
+import type {Policy} from './payday'
 import {z} from 'zod'
 const date=z.string().regex(/^\d{4}-\d\d-\d\d$/).refine(s=>Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s)
 const id=z.string().min(1).max(90)
@@ -5,11 +6,11 @@ const amt=z.number().int().min(0).max(999999999)
 const label=z.string().trim().min(1).max(70)
 export const buckets=['Groceries','Gas','Kids & school','Eating out','Personal 1','Personal 2','Other','Shopping','Health','Entertainment'] as const
 export const status=['check','sent','planned','done','skip'] as const
-export const billSchema=z.object({id,name:label,when:date.nullable(),amount:amt.nullable(),by:label,stage:z.enum(status),note:z.string().max(600),monthly:z.boolean(),estimate:z.boolean(),priority:z.boolean(),cycle:z.string().regex(/^\d{4}-\d\d$/)})
-export const itemSchema=z.object({id,name:label,date,amount:z.number().int().min(-999999999).max(999999999),cat:z.number().int().min(0).max(9),bankPending:z.boolean().optional(),merchant:z.string().optional(),why:z.string().optional(),review:z.boolean().optional(),pinned:z.boolean().optional(),state:z.enum(['pending','posted','ignore']),note:z.string().max(200)})
+export const billSchema=z.object({id,earlyCheck:date.optional(),paySlot:date.optional(),source:z.enum(['checking','other','note']).optional(),cleared:amt.optional(),sentState:z.enum(['included','reserve','check']).optional(),name:label,when:date.nullable(),amount:amt.nullable(),by:label,stage:z.enum(status),note:z.string().max(600),monthly:z.boolean(),estimate:z.boolean(),priority:z.boolean(),cycle:z.string().regex(/^\d{4}-\d\d$/)})
+export const itemSchema=z.object({id,name:label,date,amount:z.number().int().min(-999999999).max(999999999),cat:z.number().int().min(0).max(9),resolved:z.boolean().optional(),multi:z.boolean().optional(),fromChecking:z.boolean().optional(),bankPending:z.boolean().optional(),merchant:z.string().optional(),why:z.string().optional(),review:z.boolean().optional(),pinned:z.boolean().optional(),state:z.enum(['pending','posted','ignore']),note:z.string().max(200)})
 export const goalSchema=z.object({id,name:label,amount:amt.nullable(),baseline:amt.nullable(),rate:z.number().min(0).max(100).nullable(),note:z.string().max(380),asof:date.nullable(),savings:z.boolean()})
 export const model=z.object({names:z.tuple([label,label]),snapshot:date,items:z.array(itemSchema).max(4000),bills:z.array(billSchema).max(1800),goals:z.array(goalSchema).max(40),limits:z.record(date,z.array(amt.nullable()).length(6)),weekly:z.record(date,amt.nullable()).optional(),merchantRules:z.record(z.string(),z.object({cat:z.number().int().min(0).max(9),from:date,after:z.string().optional()})).optional(),checked:z.record(date,z.boolean())})
-export type Plan=z.infer<typeof model>
+export type Plan=z.infer<typeof model>&{payday?:Policy,start?:string}
 export type Bill=z.infer<typeof billSchema>
 export type Item=z.infer<typeof itemSchema>
 export type Goal=z.infer<typeof goalSchema>
@@ -61,8 +62,8 @@ export function stats(p:Plan,w:string){
   return {rows,posted,pending,creditWaiting,spend,hold,limits,carry,caps,review,reserved,used,ceiling,left}
 }
 export function nextMonth(c:string){const t=dt(c+'-01');t.setUTCMonth(t.getUTCMonth()+1);return t.toISOString().slice(0,7)}
-export function expand(bills:Bill[],date:string){
-  const through=add(date,18).slice(0,7)
+export function expand(bills:Bill[],date:string,throughDate=add(date,18)){
+  const through=throughDate.slice(0,7)
   const result=[...bills];const roots=new Map<string,Bill>()
   for(const b of bills){const key=b.id.split('~')[0];const v=roots.get(key);if(!v||v.cycle<b.cycle)roots.set(key,b)}
   for(const [key,b] of roots){
@@ -72,7 +73,7 @@ export function expand(bills:Bill[],date:string){
     if(cycle<start)cycle=start
     while(cycle<=through){
       const day=b.when?Math.min(+b.when.slice(-2),+add(nextMonth(cycle)+'-01',-1).slice(-2)):0
-      result.push({...b,id:key+'~'+cycle,cycle,when:day?cycle+'-'+String(day).padStart(2,'0'):null,stage:'check',estimate:true,priority:false,note:'Monthly reminder. Check the new amount and date before marking it covered.'})
+      result.push({...b,id:key+'~'+cycle,cycle,when:day?cycle+'-'+String(day).padStart(2,'0'):null,paySlot:undefined,earlyCheck:undefined,cleared:undefined,sentState:undefined,stage:'check',estimate:true,priority:false,note:'Monthly reminder. Check the new amount and date before marking it covered.'})
       cycle=nextMonth(cycle)
     }
   }

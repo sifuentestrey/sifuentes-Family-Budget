@@ -1,4 +1,5 @@
-import { type Item, type Plan, today } from './model'
+import {bankCents,delayedBalance,type Deposit, type Account} from './payday'
+import { type Item, type Plan, add, today } from './model'
 import {feed,forStorage,type Settings,type Purchase} from './ledger'
 import {freshness,syncResult,type Source,type Log} from './freshness'
 // External modules served by the existing signed-in Family Budget host.
@@ -40,12 +41,14 @@ export async function getPlan(){
  const id=members[0].household_id
  const [info,accounts]=await Promise.all([
   db.from('weekly_household_plans').select('body,revision,updated_at').eq('household_id',id).maybeSingle(),
-  db.from('accounts').select('id,item_id').eq('household_id',id).eq('type','checking').eq('is_active',true)
+  db.from('accounts').select('id,item_id,type,nickname,institution_name,current_balance,available_balance,updated_at').eq('household_id',id).in('type',['checking','savings']).eq('is_active',true)
  ])
  if(info.error||accounts.error)throw new Error('Unable to read this household. Please retry.')
  const now=today(), cfg:Settings=info.data?.body??{names:['Partner 1','Partner 2'],snapshot:now,start:now,goals:[],bills:[],items:[],limits:{},checked:{},matches:{},overrides:{}}
- const ids:string[]=(accounts.data||[]).map((a:{id:string})=>a.id)
- const links=[...new Set<string>((accounts.data||[]).map((a:{item_id:string})=>a.item_id).filter(Boolean))]
+ const accountRows:Account[]=accounts.data??[]
+ const checking=accountRows.filter(a=>a.type==='checking')
+ const ids=checking.map(a=>a.id)
+ const links=[...new Set<string>(checking.map(a=>a.item_id).filter((id):id is string=>!!id))]
  let lastAttempt=''
  async function status(){
    try{
@@ -69,14 +72,21 @@ export async function getPlan(){
    }
    return rows
  }
- const [rows,health]=await Promise.all([loadRows(),links.length?status():freshness([],[],Date.now())])
+ const [rows,health,olderPay]:[Purchase[],import('./freshness').FeedStatus,any]=await Promise.all([loadRows(),links.length?status():freshness([],[],Date.now()),
+   ids.length&&cfg.start>add(now,-105)?db.from('transactions').select('posted_date,amount').eq('household_id',id)
+     .in('account_id',ids).eq('pending',false).eq('pfc_detailed','INCOME_SALARY')
+     .gte('posted_date',add(now,-105)).lt('posted_date',cfg.start).order('posted_date',{ascending:false}).limit(12):null
+ ])
+ if(!health.warning&&delayedBalance(checking,Date.now()))health.warning='The checking balance has not refreshed recently.'
+ const deposits:Deposit[]=rows.filter(x=>!x.pending&&x.pfc_detailed==='INCOME_SALARY'&&Number(x.amount)<0).map(x=>({date:x.posted_date,value:-bankCents(x.amount)!}))
+ for(const entry of olderPay?.data||[])if(Number(entry.amount)<0)deposits.push({date:entry.posted_date,value:-bankCents(entry.amount)!})
  const {items,excluded,hints}=feed(rows,cfg,now)
  const bank=[...items,...excluded]
  const snapshot=rows.map(x=>x.posted_date).sort().pop()??cfg.snapshot
  const revision=info.data?.revision||0
  if(previous&&user!==previous)throw Error('Please refresh.')
  return {plan:{...cfg,snapshot,items:[...bank,...cfg.items]},revision,saved:info.data?.updated_at??null,dev:false,hints,
-   linked:links.length>0,health,hasRows:rows.length>0,
+   linked:links.length>0,health,hasRows:rows.length>0,accounts:accountRows,deposits,
    accept:()=>{context={user,id,cfg,bank,revision,purchases:rows,links,lastAttempt}}}
 }
 export async function putPlan(plan:Plan,revision:number){
