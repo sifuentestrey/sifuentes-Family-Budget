@@ -74,3 +74,7 @@ verify_jwt = true
 # Server connection uses its own scoped key, verified inside the handler.
 [functions.family-board-bills]
 verify_jwt = false
+
+# The read-only food projection validates the existing household-scoped bridge token.
+[functions.family-board-food-context]
+verify_jwt = false
