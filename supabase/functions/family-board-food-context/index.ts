@@ -5,7 +5,7 @@ import {rowToBill} from '../_shared/ingestion/bill-row-mapping.js';
 import {tokenHash} from '../family-board-bills/bill-board-bridge.mjs';
 import {buildMonthlyBillView,shiftMonth} from '../family-board-bills/smart-bills.mjs';
 import {obligationProvidersMatch} from '../_shared/bill-center.js';
-import {foodBudgetSummary} from './summary.mjs';
+import {foodBudgetSummary,householdMoney,boardBillCovered} from './summary.mjs';
 const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store'}});
 function equal(a:string,b:string){if(!/^[0-9a-f]{64}$/.test(a)||!/^[0-9a-f]{64}$/.test(b))return false;let diff=0;for(let i=0;i<64;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
 const db=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -16,6 +16,7 @@ Deno.serve(async req=>{
  try{
   const {data:configs,error}=await db.rpc('family_board_bill_bridge_config');
   if(error||configs?.length!==1||!configs[0].enabled||!equal(await tokenHash(token),configs[0].token_sha256||''))return response({error:'Unauthorized'},401);
+  const body=await req.json().catch(()=>({}));
   const h=configs[0].household_id,asOf=householdDate(),since=new Date(Date.parse(asOf)-150*86400000).toISOString().slice(0,10);
   // No caller-supplied household or arbitrary query, and never return raw transactions.
   const tx:any[]=[];
@@ -51,13 +52,13 @@ Deno.serve(async req=>{
     const view=buildMonthlyBillView({month,asOf,events:boardResult.data||[],transactions:tx,accounts:items.flatMap(i=>i.accounts||[]),source:{available:true,coverageStart:since}});
     for(const row of view.rows){
      if(row.status==='paid'||!row.dueDate||row.dueDate>=through)continue;
-     const matched=context.planningBills.some(b=>b.dueDate?.slice(0,7)===row.dueDate.slice(0,7)&&obligationProvidersMatch(b.providerName,row.name)&&!b.paid&&b.status!=='paid');
+     const matched=boardBillCovered(row,context.planningBills,obligationProvidersMatch);
      if(!matched)boardReview=true;
     }
    }
   }
   const result=foodBudgetSummary(context,items,payrollAvailable);
   if(boardReview&&result.status==='current'){result.status='review';result.cashCheck='review';}
-  return response(result);
+  return response(body?.view==='household'?{...result,money:householdMoney(context,items,boardReview)}:result);
  }catch{return response({error:'Budget context unavailable'},503)}
 });
