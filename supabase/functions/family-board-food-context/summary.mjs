@@ -28,3 +28,8 @@ export function householdMoney(context,items,boardReview=false){
   bills:due,billsOmitted:Math.max(0,bills.length-due.length),
   allowances:p.allowances.filter(a=>!a.suggested&&!a.provisional&&healthy).map(a=>({category:a.category,leftCents:cents(a.left)}))};
 }
+
+export function boardBillCovered(row,planningBills,match){
+ if(!Number.isSafeInteger(row.remainingCents)||row.remainingCents<=0)return false;
+ return planningBills.some(b=>b.dueDate?.slice(0,7)===row.dueDate?.slice(0,7)&&match(b.providerName,row.name)&&!b.paid&&b.status!=='paid'&&Number.isFinite(Number(b.amountDue))&&Math.round(Number(b.amountDue)*100)>=row.remainingCents);
+}
