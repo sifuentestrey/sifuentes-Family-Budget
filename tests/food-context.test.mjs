@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {foodBudgetSummary} from '../supabase/functions/family-board-food-context/summary.mjs';
+const c={asOf:'2027-01-04',dataHealth:{stale:false},plan:{budgetWindow:{end:'2027-01-15',provisional:false},facts:{checking:{accountCount:1,available:5000}},diagnostics:{checkingBalanceIsAvailable:true},allowances:[{category:'Groceries',left:80,provisional:false},{category:'Dining Out',left:42.50,provisional:false}],attention:[]}};
+test('real targets only; no raw bank info',()=>{let r=foodBudgetSummary(c,[{status:'good'}]);assert.equal(r.diningCents,4250);assert.equal(r.groceriesCents,8000);assert.equal(r.status,'current');assert.equal(r.cashCheck,'notGuaranteed');assert.ok(!('checking' in r));});
+test('stale/estimated targets fail closed',()=>{let r=foodBudgetSummary(c,[{status:'error'}]);assert.equal(r.diningCents,null);assert.equal(r.status,'stale');const b=structuredClone(c);b.plan.allowances[1].suggested=true;assert.equal(foodBudgetSummary(b,[{status:'good'}]).diningCents,null);});
+test('bill gap is review, not available cash',()=>{const b=structuredClone(c);b.plan.attention=[{type:'budget_cash_gap'}];assert.equal(foodBudgetSummary(b,[{status:'good'}]).status,'review');});
